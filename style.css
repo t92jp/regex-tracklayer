@@ -227,3 +227,4 @@ h1 span{font:inherit;letter-spacing:inherit}
 @media (prefers-reduced-motion:no-preference){
   .b,#t,#out{transition:border-color .12s}
 }
+#app *{font-variant-ligatures:none}
