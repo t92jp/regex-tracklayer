@@ -21,6 +21,11 @@ type Icon
     | GreenSignal
     | Left
     | Right
+    | RepeatOnce
+    | RepeatOptional
+    | RepeatAny
+    | RepeatMore
+    | RepeatCount
 
 
 view : Icon -> Html msg
@@ -73,3 +78,18 @@ name icon =
 
         Right ->
             "right"
+
+        RepeatOnce ->
+            "rep1"
+
+        RepeatOptional ->
+            "rep01"
+
+        RepeatAny ->
+            "rep0n"
+
+        RepeatMore ->
+            "rep1n"
+
+        RepeatCount ->
+            "repn"

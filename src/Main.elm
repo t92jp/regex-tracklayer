@@ -18,6 +18,7 @@ import Task
 import Tidy
 import Time
 import Track exposing (..)
+import Wording
 
 
 port save : String -> Cmd msg
@@ -970,7 +971,7 @@ toolFace tool =
             [ H.text "abc" ]
 
         ClassTool c ->
-            [ H.text (classCode c) ]
+            [ H.span [] [ H.text (classCode c) ], H.span [ A.class "tc" ] [ H.text (Wording.classWords c) ] ]
 
         SetTool ->
             [ H.text "[ ]" ]

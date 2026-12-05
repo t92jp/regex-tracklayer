@@ -1,6 +1,7 @@
 module Pattern exposing (Role(..), Token, signalTokens, toString, tokens)
 
 import Track exposing (..)
+import Wording
 
 
 type alias Token =
@@ -132,7 +133,7 @@ coreOf kind =
                     else
                         ""
             in
-            Core [ Token ("[" ++ negation ++ set.chars ++ "]") SetRole ] True
+            Core [ Token ("[" ++ negation ++ Wording.setPattern set.chars ++ "]") SetRole ] True
 
         Branch lanes ->
             Core (group GroupRole (alternatives lanes)) True

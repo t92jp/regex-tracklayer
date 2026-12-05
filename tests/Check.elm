@@ -9,6 +9,7 @@ import Pattern
 import Save
 import Tidy
 import Track exposing (..)
+import Wording exposing (Face(..), Member(..))
 
 
 type alias Result =
@@ -88,8 +89,32 @@ editing =
     , expect "tidy joins texts" [ text "abc" ] (Tidy.tidy abc)
     , expect "tidy turns single-character lanes into a set" "[ab]" (pattern (Tidy.tidy [ branch [ [ text "a" ], [ text "b" ] ] ]))
     , expect "save and load round trip" (Just Track.gitBranchExample) (Save.decode (Save.encode { track = Track.gitBranchExample, testText = "" }) |> Maybe.map .track)
+    , expect "set members: ranges, escapes and a trailing hyphen"
+        [ Span (Quoted "a") (Quoted "z"), Single (Words "0-9"), Single (Words "line feed (0x0A)"), Single (Quoted "]"), Single (Quoted "-") ]
+        (members "a-z\\d\\n\\]-")
+    , expect "set members: a hyphen beside a class is literal"
+        [ Single (Words "0-9"), Single (Quoted "-"), Single (Quoted "z") ]
+        (members "\\d-z")
+    , expect "set members: numbered escapes"
+        [ Span (Words "0x41") (Words "U+005A"), Single (Quoted "x") ]
+        (members "\\x41-\\u005a\\x")
+    , expect "set members: a backwards range is three characters"
+        [ Single (Quoted "z"), Single (Quoted "-"), Single (Quoted "a") ]
+        (members "z-a")
+    , expect "set pattern escapes what would break or change the set"
+        [ "z\\-a", "a\\]", "a\\\\", "\\^a", "a^", "\\\\1", "a-z\\d\\[\\\\" ]
+        (List.map Wording.setPattern [ "z-a", "a]", "a\\", "^a", "a^", "\\1", "a-z\\d\\[\\\\" ])
+    , expect "typed set characters reach the pattern escaped" "[^\\]\\\\]" (pattern [ station (CharSet { chars = "]\\", negated = True }) ])
+    , expect "loop count is the total"
+        [ "", "3+ times total", "3 times total", "5…10 times total" ]
+        (List.map loopCountLabel [ { min = 1, max = Nothing }, { min = 3, max = Nothing }, { min = 3, max = Just 3 }, { min = 5, max = Just 10 } ])
     , expect "saves of another version are ignored" Nothing (Save.decode "{\"version\":0,\"track\":{},\"testText\":\"\"}")
     ]
+
+
+members : String -> List Member
+members chars =
+    Wording.setMembers { chars = chars, negated = False }
 
 
 type alias Case =

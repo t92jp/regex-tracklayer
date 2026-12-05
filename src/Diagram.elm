@@ -12,6 +12,7 @@ import Json.Decode as D
 import Svg exposing (Svg)
 import Svg.Attributes as SA
 import Track exposing (..)
+import Wording exposing (Face(..), Member(..))
 
 
 type alias Settings =
@@ -40,16 +41,22 @@ terminalWidth =
 
 type Part
     = Rail String
-    | ThinRail String
-    | RailMask String
     | Stub String
-    | LoopArrow String
+    | Arrow String
     | LoopCount { x : Float, y : Float, text : String }
-    | StationBox { spot : Spot, x : Float, y : Float, w : Float, h : Float, kind : Kind }
+    | StationBox StationPlan
     | Gap { spot : Spot, x : Float, y : Float, w : Float, empty : Bool, reversed : Bool }
     | BranchFrame { spot : Spot, x : Float, top : Float, w : Float, h : Float }
     | LaneAdder { branch : Spot, x : Float, y : Float }
-    | SignalPost { spot : Spot, signal : Signal, x : Float, y : Float, bubbleY : Float, bubble : String, rail : String }
+    | SignalPost SignalPlan
+
+
+type alias SignalPlan =
+    { spot : Spot, signal : Signal, x : Float, y : Float, bubbleY : Float, bubble : String, rail : String, captionX : Float, captionY : Float }
+
+
+type alias StationPlan =
+    { spot : Spot, x : Float, y : Float, w : Float, top : Float, h : Float, kind : Kind }
 
 
 type alias Box =
@@ -150,14 +157,144 @@ stopBox settings spot stop =
 stationBox : Spot -> Kind -> Box
 stationBox spot kind =
     let
-        w =
-            max 36 (textWidth (label kind) + 24)
+        ( w, above, below ) =
+            case setRows kind of
+                Just ( negated, rows ) ->
+                    let
+                        half =
+                            rowsHeight rows / 2
+                    in
+                    ( List.foldl (\row widest -> max widest (rowWidth row)) (textWidth (Wording.setHeading negated)) rows + 2 * setPad
+                    , setHeader + half
+                    , half + setPad
+                    )
+
+                Nothing ->
+                    case kind of
+                        Class c ->
+                            ( max 36 (captionWidth (Wording.classWords c) - 2 * captionOverhang), stationHeight / 2 + captionHeight, stationHeight / 2 )
+
+                        _ ->
+                            ( max 36 (textWidth (label kind) + 24), stationHeight / 2, stationHeight / 2 )
     in
     { width = w
-    , above = stationHeight / 2
-    , below = stationHeight / 2
-    , place = \x y -> [ StationBox { spot = spot, x = x, y = y, w = w, h = stationHeight, kind = kind } ]
+    , above = above
+    , below = below
+    , place =
+        \x y ->
+            let
+                top =
+                    case kind of
+                        Class _ ->
+                            y - stationHeight / 2
+
+                        _ ->
+                            y - above
+            in
+            [ StationBox { spot = spot, x = x, y = y, w = w, top = top, h = y + below - top, kind = kind } ]
     }
+
+
+captionHeight : Float
+captionHeight =
+    12
+
+
+{-| How far a caption may stick out past each side of its box. A little less
+than half of the narrowest gap, so captions of stations side by side stay apart.
+-}
+captionOverhang : Float
+captionOverhang =
+    7
+
+
+captionWidth : String -> Float
+captionWidth str =
+    textWidth str * 9.5 / 13
+
+
+setPad : Float
+setPad =
+    8
+
+
+setHeader : Float
+setHeader =
+    22
+
+
+chipHeight : Float
+chipHeight =
+    20
+
+
+chipGap : Float
+chipGap =
+    5
+
+
+dashWidth : Float
+dashWidth =
+    14
+
+
+setRowLimit : Float
+setRowLimit =
+    200
+
+
+setRows : Kind -> Maybe ( Bool, List (List Member) )
+setRows kind =
+    case kind of
+        CharSet set ->
+            Just ( set.negated, wrap (Wording.setMembers set) )
+
+        _ ->
+            Nothing
+
+
+wrap : List Member -> List (List Member)
+wrap =
+    List.foldl
+        (\member rows ->
+            case rows of
+                row :: earlier ->
+                    if rowWidth (row ++ [ member ]) <= setRowLimit then
+                        (row ++ [ member ]) :: earlier
+
+                    else
+                        [ member ] :: rows
+
+                [] ->
+                    [ [ member ] ]
+        )
+        []
+        >> List.reverse
+
+
+chipWidth : Face -> Float
+chipWidth face =
+    textWidth (Wording.faceText face) + 10
+
+
+memberWidth : Member -> Float
+memberWidth member =
+    case member of
+        Single face ->
+            chipWidth face
+
+        Span first last ->
+            chipWidth first + dashWidth + chipWidth last
+
+
+rowWidth : List Member -> Float
+rowWidth row =
+    List.sum (List.map memberWidth row) + chipGap * toFloat (max 0 (List.length row - 1))
+
+
+rowsHeight : List (List Member) -> Float
+rowsHeight rows =
+    max chipHeight (toFloat (List.length rows) * (chipHeight + 4) - 4)
 
 
 branchBox : Settings -> Spot -> List Line -> Box
@@ -260,7 +397,7 @@ signalBox settings spot g =
             -(post + 9 + bubbleBelow)
     in
     { width = width
-    , above = -bubbleOffset + bubbleAbove
+    , above = -bubbleOffset + bubbleAbove + captionHeight
     , below = 17
     , place =
         \x y ->
@@ -318,7 +455,7 @@ signalBox settings spot g =
                     else
                         postX + 15
             in
-            SignalPost { spot = spot, signal = g, x = postX, y = y, bubbleY = bubbleY, bubble = bubble, rail = railInBubble }
+            SignalPost { spot = spot, signal = g, x = postX, y = y, bubbleY = bubbleY, bubble = bubble, rail = railInBubble, captionX = x + width / 2, captionY = top - captionHeight / 2 }
                 :: inner.place innerX bubbleY
     }
 
@@ -351,7 +488,7 @@ withSideLines settings spot s inner =
                 ""
 
         width =
-            max inner.width (max (widthOf detour) (widthOf loop)) + 2 * sidePad
+            max (textWidth count * 11 / 13) (max inner.width (max (widthOf detour) (widthOf loop))) + 2 * sidePad
 
         detourOffset =
             Maybe.map (\b -> -(inner.above + 8 + b.below)) detour |> Maybe.withDefault 0
@@ -386,22 +523,23 @@ withSideLines settings spot s inner =
             , place =
                 \x y ->
                     let
-                        thinMain =
-                            if lazy && detour /= Nothing then
-                                [ RailMask (path [ M (x + 1) y, H (x + width - 1) ]), ThinRail (path [ M x y, H (x + width) ]) ]
-
-                            else
-                                []
-
                         detourParts =
                             case detour of
                                 Just b ->
                                     let
                                         dy =
                                             y + detourOffset
+
+                                        preferred =
+                                            if lazy then
+                                                [ arrow Up (x + curveRadius) ((y + dy) / 2) ]
+
+                                            else
+                                                []
                                     in
                                     Rail (path [ M x y, Arc 0 curveRadius (-curveRadius), V (dy + curveRadius), Arc 1 curveRadius (-curveRadius), H (x + width - 2 * curveRadius), Arc 1 curveRadius curveRadius, V (y - curveRadius), Arc 0 curveRadius curveRadius ])
-                                        :: b.place (x + (width - b.width) / 2) dy
+                                        :: preferred
+                                        ++ b.place (x + (width - b.width) / 2) dy
 
                                 Nothing ->
                                     []
@@ -413,23 +551,19 @@ withSideLines settings spot s inner =
                                         ly =
                                             y + loopOffset
 
-                                        ax =
-                                            x + width - curveRadius
+                                        preferred =
+                                            if lazy then
+                                                []
 
-                                        ay =
-                                            y + loopOffset / 2
+                                            else
+                                                [ arrow Down (x + width - curveRadius) (y + loopOffset / 2) ]
 
                                         back =
                                             path [ M (x + width - 2 * curveRadius) y, Arc 1 curveRadius curveRadius, V (ly - curveRadius), Arc 1 (-curveRadius) curveRadius, H (x + 2 * curveRadius), Arc 1 (-curveRadius) (-curveRadius), V (y + curveRadius), Arc 1 curveRadius (-curveRadius) ]
                                     in
-                                    (if lazy then
-                                        ThinRail back
-
-                                     else
-                                        Rail back
-                                    )
-                                        :: LoopArrow (path [ M (ax - 4.5) (ay - 3), L (ax + 4.5) (ay - 3), L ax (ay + 4), Close ])
-                                        :: b.place (x + (width - b.width) / 2) ly
+                                    Rail back
+                                        :: preferred
+                                        ++ b.place (x + (width - b.width) / 2) ly
                                         ++ (if count == "" then
                                                 []
 
@@ -440,8 +574,27 @@ withSideLines settings spot s inner =
                                 Nothing ->
                                     []
                     in
-                    thinMain ++ detourParts ++ loopParts ++ inner.place (x + (width - inner.width) / 2) y
+                    detourParts ++ loopParts ++ inner.place (x + (width - inner.width) / 2) y
             }
+
+
+type Heading
+    = Up
+    | Down
+
+
+arrow : Heading -> Float -> Float -> Part
+arrow heading x y =
+    let
+        s =
+            case heading of
+                Up ->
+                    -1
+
+                Down ->
+                    1
+    in
+    Arrow (path [ M (x - 4.5) (y - 3 * s), L (x + 4.5) (y - 3 * s), L x (y + 4 * s), Close ])
 
 
 widthOf : Maybe Box -> Float
@@ -456,7 +609,7 @@ label kind =
             "…"
 
         Text str ->
-            String.replace " " "·" str
+            Wording.faceText (Quoted str)
 
         Class c ->
             classCode c
@@ -469,11 +622,34 @@ label kind =
                     else
                         ""
                    )
-                ++ set.chars
+                ++ Wording.setPattern set.chars
                 ++ "]"
 
         Branch _ ->
             ""
+
+
+describeKind : Kind -> String
+describeKind kind =
+    case kind of
+        Class c ->
+            classCode c ++ " " ++ Wording.classWords c
+
+        CharSet set ->
+            Wording.setHeading set.negated ++ " " ++ String.join ", " (List.map memberText (Wording.setMembers set))
+
+        _ ->
+            label kind
+
+
+memberText : Member -> String
+memberText member =
+    case member of
+        Single face ->
+            Wording.faceText face
+
+        Span first last ->
+            Wording.faceText first ++ " to " ++ Wording.faceText last
 
 
 stopClass : Stop -> String
@@ -491,6 +667,9 @@ kindClass kind =
     case kind of
         Text _ ->
             "lit"
+
+        Class AnyChar ->
+            "any"
 
         Class _ ->
             "cls"
@@ -594,7 +773,7 @@ targetsOf parts =
         (\part t ->
             case part of
                 StationBox b ->
-                    { t | stations = { spot = b.spot, x = b.x, y = b.y, w = b.w, h = b.h } :: t.stations }
+                    { t | stations = { spot = b.spot, x = b.x, y = b.top + b.h / 2, w = b.w, h = b.h } :: t.stations }
 
                 Gap g ->
                     { t | gaps = { spot = g.spot, x = g.x + g.w / 2, y = g.y } :: t.gaps }
@@ -800,16 +979,10 @@ viewPart toMsg decor part =
         Rail d ->
             rail d
 
-        ThinRail d ->
-            [ Svg.path [ SA.class "thin", SA.d d ] [] ]
-
-        RailMask d ->
-            [ Svg.path [ SA.class "offmask", SA.d d ] [] ]
-
         Stub d ->
             [ Svg.path [ SA.class "stub", SA.d d ] [] ]
 
-        LoopArrow d ->
+        Arrow d ->
             [ Svg.path [ SA.class "arw", SA.d d ] [] ]
 
         LoopCount c ->
@@ -846,7 +1019,7 @@ viewPart toMsg decor part =
             [ viewSignal toMsg decor p ]
 
 
-viewStation : (Event -> msg) -> Decor -> { spot : Spot, x : Float, y : Float, w : Float, h : Float, kind : Kind } -> Svg msg
+viewStation : (Event -> msg) -> Decor -> StationPlan -> Svg msg
 viewStation toMsg decor b =
     let
         selected =
@@ -855,62 +1028,121 @@ viewStation toMsg decor b =
         css =
             kindClass b.kind
 
-        negated =
-            case b.kind of
-                CharSet set ->
-                    set.negated
+        centerX =
+            b.x + b.w / 2
+
+        face =
+            case ( setRows b.kind, b.kind ) of
+                ( Just ( negated, rows ), _ ) ->
+                    Svg.text_ [ SA.class "head", SA.x (num centerX), SA.y (num (b.top + 12)), SA.textAnchor "middle" ] [ Svg.text (Wording.setHeading negated) ]
+                        :: List.concat (List.indexedMap (\i row -> viewRow centerX (b.top + setHeader + toFloat i * (chipHeight + 4) + chipHeight / 2) row) rows)
+
+                ( Nothing, Text str ) ->
+                    [ Svg.text_ [ SA.x (num centerX), SA.y (num (b.y + 0.5)), SA.textAnchor "middle" ]
+                        (if str == "" then
+                            [ Svg.text (label b.kind) ]
+
+                         else
+                            quoted str
+                        )
+                    ]
+
+                ( Nothing, Class c ) ->
+                    [ Svg.text_ [ SA.class "sym", SA.x (num centerX), SA.y (num (b.y + 1)), SA.textAnchor "middle" ] [ Svg.text (label b.kind) ]
+                    , Svg.text_ [ SA.class "cap", SA.x (num centerX), SA.y (num (b.top - captionHeight / 2)), SA.textAnchor "middle" ] [ Svg.text (Wording.classWords c) ]
+                    ]
 
                 _ ->
-                    False
-
-        name =
-            label b.kind
-
-        badgeX =
-            b.x + b.w - 3
-
-        badgeY =
-            b.y - b.h / 2 + 3
+                    [ Svg.text_ [ SA.x (num centerX), SA.y (num (b.y + 0.5)), SA.textAnchor "middle" ] [ Svg.text (label b.kind) ] ]
     in
     Svg.g
         ([ classes
             [ ( "node k-" ++ css, True )
-            , ( "neg", negated )
             , ( "sel", selected )
             , ( "lift", decor.lifted == Just b.spot )
             , ( "armed", decor.heldLong == Just (GripStation b.spot) )
             ]
-         , A.attribute "style" ("--c:var(--c-" ++ css ++ ")")
+         , A.attribute "style" ("--c:var(--c-" ++ css ++ ");--f:var(--f-" ++ css ++ ")")
          , onGrab toMsg (GripStation b.spot)
          ]
-            ++ hotspotAttrs toMsg
-                (StationAt b.spot)
-                (if negated then
-                    name ++ " (negated)"
-
-                 else
-                    name
-                )
+            ++ hotspotAttrs toMsg (StationAt b.spot) (describeKind b.kind)
         )
         ((if selected then
-            [ Svg.rect [ SA.class "halo", SA.x (num (b.x - 4)), SA.y (num (b.y - b.h / 2 - 4)), SA.width (num (b.w + 8)), SA.height (num (b.h + 8)), SA.rx "11" ] [] ]
+            [ Svg.rect [ SA.class "halo", SA.x (num (b.x - 4)), SA.y (num (b.top - 4)), SA.width (num (b.w + 8)), SA.height (num (b.h + 8)), SA.rx "8" ] [] ]
 
           else
             []
          )
-            ++ [ Svg.rect [ SA.class "box", SA.x (num b.x), SA.y (num (b.y - b.h / 2)), SA.width (num b.w), SA.height (num b.h), SA.rx "7" ] []
-               , Svg.text_ [ SA.x (num (b.x + b.w / 2)), SA.y (num (b.y + 0.5)), SA.textAnchor "middle" ] [ Svg.text name ]
-               ]
-            ++ (if negated then
-                    [ Svg.g [ SA.class "nb" ]
-                        [ Svg.circle [ SA.cx (num badgeX), SA.cy (num badgeY), SA.r "8" ] []
-                        , Svg.rect [ SA.x (num (badgeX - 4.5)), SA.y (num (badgeY - 1.5)), SA.width "9", SA.height "3", SA.rx "1.5" ] []
-                        ]
-                    ]
+            ++ Svg.rect [ SA.class "box", SA.x (num b.x), SA.y (num b.top), SA.width (num b.w), SA.height (num b.h), SA.rx "4" ] []
+            :: face
+        )
 
-                else
-                    []
-               )
+
+quoted : String -> List (Svg msg)
+quoted str =
+    [ Svg.tspan [ SA.class "q" ] [ Svg.text "“" ]
+    , Svg.tspan [] [ Svg.text (Wording.visibleSpaces str) ]
+    , Svg.tspan [ SA.class "q" ] [ Svg.text "”" ]
+    ]
+
+
+viewRow : Float -> Float -> List Member -> List (Svg msg)
+viewRow centerX y row =
+    List.foldl
+        (\member ( drawn, x ) ->
+            ( drawn ++ viewMember x y member, x + memberWidth member + chipGap )
+        )
+        ( [], centerX - rowWidth row / 2 )
+        row
+        |> Tuple.first
+
+
+viewMember : Float -> Float -> Member -> List (Svg msg)
+viewMember x y member =
+    case member of
+        Single face ->
+            viewChip x y face
+
+        Span first last ->
+            -- A range is one chip, so "a"-"z" reads as one item, the way a-z is typed.
+            let
+                dashX =
+                    x + chipWidth first
+            in
+            chipBack x y (memberWidth member) first
+                :: faceText x y first
+                :: Svg.text_ [ SA.class "q", SA.x (num (dashX + dashWidth / 2)), SA.y (num (y + 0.5)), SA.textAnchor "middle" ] [ Svg.text "-" ]
+                :: [ faceText (dashX + dashWidth) y last ]
+
+
+viewChip : Float -> Float -> Face -> List (Svg msg)
+viewChip x y face =
+    [ chipBack x y (chipWidth face) face, faceText x y face ]
+
+
+chipBack : Float -> Float -> Float -> Face -> Svg msg
+chipBack x y w face =
+    let
+        kind =
+            case face of
+                Quoted _ ->
+                    "chip quote"
+
+                Words _ ->
+                    "chip words"
+    in
+    Svg.rect [ SA.class kind, SA.x (num x), SA.y (num (y - chipHeight / 2)), SA.width (num w), SA.height (num chipHeight), SA.rx "3" ] []
+
+
+faceText : Float -> Float -> Face -> Svg msg
+faceText x y face =
+    Svg.text_ [ SA.x (num (x + chipWidth face / 2)), SA.y (num (y + 0.5)), SA.textAnchor "middle" ]
+        (case face of
+            Quoted str ->
+                quoted str
+
+            Words str ->
+                [ Svg.text str ]
         )
 
 
@@ -966,7 +1198,7 @@ viewGap toMsg decor g =
         ]
 
 
-viewSignal : (Event -> msg) -> Decor -> { spot : Spot, signal : Signal, x : Float, y : Float, bubbleY : Float, bubble : String, rail : String } -> Svg msg
+viewSignal : (Event -> msg) -> Decor -> SignalPlan -> Svg msg
 viewSignal toMsg decor p =
     let
         selected =
@@ -1013,6 +1245,7 @@ viewSignal toMsg decor p =
             ++ hotspotAttrs toMsg (StationAt p.spot) description
         )
         ([ Svg.path [ SA.class "bubble", SA.d p.bubble ] []
+         , Svg.text_ [ SA.class "cap", SA.x (num p.captionX), SA.y (num p.captionY), SA.textAnchor "middle" ] [ Svg.text (Wording.signalWords p.signal) ]
          , Svg.path [ SA.class "brail", SA.d p.rail ] []
          , Svg.rect [ SA.class "sig", SA.x (num (p.x - 5.5)), SA.y (num (p.bubbleY - 10)), SA.width "11", SA.height "20", SA.rx "5.5" ] []
          , Svg.g [ SA.class "mini" ] (lamps p.bubbleY 20 2.8)

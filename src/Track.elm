@@ -274,20 +274,24 @@ presetRepeat p =
 
 loopCountLabel : Repeat -> String
 loopCountLabel r =
+    let
+        total count =
+            count ++ " times total"
+    in
     case effectiveBounds r of
         ( lo, Nothing ) ->
             if lo > 1 then
-                String.fromInt lo ++ "+"
+                total (String.fromInt lo ++ "+")
 
             else
                 ""
 
         ( lo, Just hi ) ->
             if lo == hi then
-                String.fromInt lo ++ "×"
+                total (String.fromInt lo)
 
             else
-                String.fromInt lo ++ "–" ++ String.fromInt hi
+                total (String.fromInt lo ++ "…" ++ String.fromInt hi)
 
 
 type Lane

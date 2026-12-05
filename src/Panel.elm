@@ -112,8 +112,8 @@ stationRows choosingCustomRepeat s =
     valueRow s.kind
         ++ row
             ([ segment
-                (List.map (\p -> toggle (current == p && not customizing) (ChoosePreset p) [] [ Html.text (presetSymbol p) ]) [ Once, Optional, AnyTimes, AtLeastOnce ]
-                    ++ [ toggle customizing (ChoosePreset Custom) [] [ Html.text (presetSymbol Custom) ] ]
+                (List.map (\p -> presetToggle (current == p && not customizing) p) [ Once, Optional, AnyTimes, AtLeastOnce ]
+                    ++ [ presetToggle customizing Custom ]
                 )
              ]
                 ++ (if canBeLazy then
@@ -149,11 +149,11 @@ valueRow : Kind -> List (Html Action)
 valueRow kind =
     case kind of
         Text str ->
-            [ row [ textInput "Text" str ] ]
+            [ row [ textInput "Text" [] str ] ]
 
         CharSet set ->
             [ row
-                [ textInput "Character set" set.chars
+                [ textInput "Characters (a-z = range)" [ A.placeholder "a-z0-9_" ] set.chars
                 , toggle set.negated ToggleNegated [ A.title "Negate (anything but)", A.attribute "aria-label" "Negate" ] [ Html.text "^" ]
                 ]
             ]
@@ -162,23 +162,30 @@ valueRow kind =
             []
 
 
-presetSymbol : Preset -> String
-presetSymbol p =
-    case p of
-        Once ->
-            "1"
+{-| Each repeat choice is drawn as the piece of track it makes, so it can be
+picked without knowing the regular expression symbol, which is in the tooltip.
+-}
+presetToggle : Bool -> Preset -> Html Action
+presetToggle on p =
+    let
+        ( icon, name ) =
+            case p of
+                Once ->
+                    ( Icon.RepeatOnce, "Once" )
 
-        Optional ->
-            "?"
+                Optional ->
+                    ( Icon.RepeatOptional, "0 or 1 (?)" )
 
-        AnyTimes ->
-            "*"
+                AnyTimes ->
+                    ( Icon.RepeatAny, "0 or more (*)" )
 
-        AtLeastOnce ->
-            "+"
+                AtLeastOnce ->
+                    ( Icon.RepeatMore, "1 or more (+)" )
 
-        Custom ->
-            "{ }"
+                Custom ->
+                    ( Icon.RepeatCount, "n to m ({n,m})" )
+    in
+    iconToggle on (ChoosePreset p) icon name name [ A.attribute "aria-pressed" (boolText on) ]
 
 
 row : List (Html msg) -> Html msg
@@ -230,10 +237,10 @@ initialValueOnly =
     A.attribute "value"
 
 
-textInput : String -> String -> Html Action
-textInput ariaLabel value =
+textInput : String -> List (Html.Attribute Action) -> String -> Html Action
+textInput ariaLabel extra value =
     Html.input
-        [ A.id valueInputId
+        ([ A.id valueInputId
         , A.class "txt"
         , A.type_ "text"
         , initialValueOnly value
@@ -254,7 +261,10 @@ textInput ariaLabel value =
                             D.fail "not Enter"
                     )
             )
+        , A.title ariaLabel
         ]
+            ++ extra
+        )
         []
 
 

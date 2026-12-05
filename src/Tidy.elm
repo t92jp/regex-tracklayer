@@ -2,6 +2,7 @@ module Tidy exposing (canTidy, tidy)
 
 import Pattern
 import Track exposing (..)
+import Wording
 
 
 tidy : Line -> Line
@@ -301,7 +302,7 @@ asCharSetMember s =
                     Nothing
 
                 else
-                    Just set.chars
+                    Just (Wording.setPattern set.chars)
 
             Branch _ ->
                 Nothing

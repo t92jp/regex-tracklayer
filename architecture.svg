@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="568" viewBox="0 0 960 568" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <style>
     .panel { fill: #FBFBF8; stroke: #CDD3CC; }
     .title { font-size: 15px; font-weight: 700; fill: #1A2327; }
@@ -13,9 +13,9 @@
     .tool { fill: #A95B00; }
   </style>
 
-  <rect width="960" height="500" fill="#EEF1ED"/>
+  <rect width="960" height="568" fill="#EEF1ED"/>
 
-  <rect x="20" y="20" width="250" height="460" rx="12" class="panel"/>
+  <rect x="20" y="20" width="250" height="528" rx="12" class="panel"/>
   <text x="36" y="50" class="title">Browser page</text>
 
   <rect x="36" y="70" width="218" height="56" rx="8" class="box"/>
@@ -34,7 +34,7 @@
   <text x="50" y="297" class="file page">elm.js</text>
   <text x="50" y="317" class="desc">compiled app (generated)</text>
 
-  <rect x="290" y="20" width="420" height="460" rx="12" class="panel"/>
+  <rect x="290" y="20" width="420" height="528" rx="12" class="panel"/>
   <text x="306" y="50" class="title">src/ — Elm</text>
   <text x="694" y="50" text-anchor="end" class="note">upper layers use the ones below</text>
 
@@ -78,7 +78,11 @@
   <text x="520" y="415" class="file elm">Save.elm</text>
   <text x="520" y="435" class="desc">save format (JSON)</text>
 
-  <rect x="730" y="20" width="210" height="460" rx="12" class="panel"/>
+  <rect x="306" y="460" width="188" height="56" rx="8" class="box"/>
+  <text x="320" y="483" class="file elm">Wording.elm</text>
+  <text x="320" y="503" class="desc">words shown on the track</text>
+
+  <rect x="730" y="20" width="210" height="528" rx="12" class="panel"/>
   <text x="746" y="50" class="title">Build and tests</text>
 
   <rect x="746" y="70" width="178" height="56" rx="8" class="box"/>

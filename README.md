@@ -9,15 +9,18 @@ Try me from [t92.jp/regex-tracklayer](https://t92.jp/regex-tracklayer)
 
 | On the track | In the regular expression |
 | --- | --- |
-| Station `abc` | text |
-| Station `\d` `\w` `\s` `.` | character class |
-| Station `[ ]` | character set (can be negated: `[^ ]`) |
+| Station `“abc”` (`·` is a space) | text |
+| Station `\d` `\w` `\s` `.`, captioned `0-9` `alphanumeric_` `whitespace` `any` | character class |
+| Station `One of:` / `None of:` | character set `[ ]` / `[^ ]`. Type characters as they are; `a-z` is a range |
 | Parallel lanes | alternatives `(?:a\|b)` |
 | Detour above a station | optional `?` / `{0,n}` |
 | Loop line below a station | repeat `+` / `*` / `{n,m}`, with stations on the way back (`a(?:,a)*`) |
-| Thin rail | lazy (`+?`, `??` …) |
-| Signal (red / green, looking ahead / behind) | lookaround `(?!…)` `(?=…)` `(?<!…)` `(?<=…)` |
+| Arrow on a loop or detour: the way tried first | greedy (arrow on the loop) or lazy (`+?`, `??` …: arrow on the detour, none on the loop) |
+| `5…10 times total` under a loop | how many times the station is passed in all |
+| Signal, captioned `followed by` / `not followed by` / `preceded by` / `not preceded by` | lookaround `(?!…)` `(?=…)` `(?<!…)` `(?<=…)` |
 | Buffer stop at either end | anchors `^` `$` |
+
+The wording and colors follow [Regexper's railroad diagrams](https://regexper.com/documentation.html) where that does not get in the way of editing. Unlike Regexper, the count under a loop is the total, matching the minimum and maximum you enter.
 
 ## Using it
 
@@ -47,6 +50,6 @@ Then open `index.html` in a browser. No server is needed.
 
 ![Project structure](architecture.svg)
 
-- `src/Track.elm`, `Pattern.elm`, `Tidy.elm` and `Save.elm` are plain logic with no screen, and are what the tests check.
+- `src/Track.elm`, `Pattern.elm`, `Tidy.elm`, `Save.elm` and `Wording.elm` are plain logic with no screen, and are what the tests check.
 - `tests/fixtures.js` holds results recorded from the original JavaScript version, so the regular expressions and tidying stay the same.
 - `ports.js` is the only hand-written JavaScript: it covers what Elm cannot do on its own (storage, clipboard, running the regular expression in a Worker with a time limit, focus).
